@@ -37,6 +37,8 @@ namespace Uralstech.UXR.QuestCamera
 
         /// <summary>Name of the metadata key for the Quest's camera eye position.</summary>
         public const string MetaQuestCameraPositionKeyName = "com.meta.extra_metadata.position";
+        
+        private const string CameraCharacteristicsKeyClassName = "android.hardware.camera2.CameraCharacteristics$Key";
 
         /// <summary>Tries to get the runtime's support for the Passthrough Camera Access and Camera2 APIs.</summary>
         public static PCASupport Support => GetPassthroughCameraSupport();
@@ -78,15 +80,18 @@ namespace Uralstech.UXR.QuestCamera
         /// <summary>A managed, cached array of available cameras and their characteristics.</summary>
         public IReadOnlyList<CameraInfo> Cameras => _managedInfos ??= GetDevices();
 
-
         /// <summary>Metadata key for the Quest's camera source.</summary>
-        public CameraMetadata.Key MetaQuestCameraSourceKey { get; private set; }
-
+        public CameraMetadata.Key MetaQuestCameraSourceKey => GetKeyAndCache(CameraCharacteristicsKeyClassName, MetaQuestCameraSourceKeyName, "java.lang.Integer");
+        
         /// <summary>Metadata key for the Quest's camera eye position.</summary>
-        public CameraMetadata.Key MetaQuestCameraPositionKey { get; private set; }
-
+        public CameraMetadata.Key MetaQuestCameraPositionKey => GetKeyAndCache(CameraCharacteristicsKeyClassName, MetaQuestCameraPositionKeyName, "java.lang.Integer");
+        
+        private readonly Dictionary<(string KeyName, string ClassName), CameraMetadata.Key> _cachedKeys = new();
+        private readonly object _cachedKeysLock = new();
+        
         private CameraInfo[]? _managedInfos;
         private AndroidJavaObject _native;
+        private bool _disposed;
 
         protected override void Awake()
         {
@@ -104,34 +109,20 @@ namespace Uralstech.UXR.QuestCamera
 #endif
 
             _native = deviceProviderCls.CallStatic<AndroidJavaObject>("getInstance", currentContext);
-
-            const string CameraCharacteristicsKeyClassName = "android.hardware.camera2.CameraCharacteristics$Key";
-            using AndroidJavaClass integerClass = new("java.lang.Integer");
-
-            MetaQuestCameraSourceKey = new CameraMetadata.Key(
-                new AndroidJavaObject(
-                    CameraCharacteristicsKeyClassName,
-                    MetaQuestCameraSourceKeyName,
-                    integerClass
-                )
-            );
-
-            MetaQuestCameraPositionKey = new CameraMetadata.Key(
-                new AndroidJavaObject(
-                    CameraCharacteristicsKeyClassName,
-                    MetaQuestCameraPositionKeyName,
-                    integerClass
-                )
-            );
         }
 
         private void OnDestroy()
         {
             DisposeManagedCameraInfos();
-
             _native.Dispose();
-            MetaQuestCameraSourceKey.Dispose();
-            MetaQuestCameraPositionKey.Dispose();
+
+            lock (_cachedKeysLock)
+            {
+                foreach ((_, CameraMetadata.Key key) in _cachedKeys)
+                    key.Dispose();
+                _cachedKeys.Clear();
+                _disposed = true;
+            }
         }
 
         /// <summary>Gets the IDs and intrinsics of all connected camera devices.</summary>
@@ -192,6 +183,41 @@ namespace Uralstech.UXR.QuestCamera
             _native.Call("openCamera", cameraDevice._native, cameraId);
 
             return cameraDevice;
+        }
+        
+        internal CameraMetadata.Key GetKeyAndCache(string className, string keyName, string typeClass)
+        {
+            lock (_cachedKeysLock)
+            {
+                if (_disposed)
+                    throw new ObjectDisposedException(nameof(QuestCameraManager));
+                
+                (string, string) dictKey = (keyName, className);
+                if (_cachedKeys.TryGetValue(dictKey, out CameraMetadata.Key key))
+                    return key;
+
+                using AndroidJavaClass typeClassJava = new(typeClass);
+                return _cachedKeys[dictKey] = new CameraMetadata.Key(
+                    new AndroidJavaObject(className, keyName, typeClassJava));
+            }
+        }
+        
+        internal CameraMetadata.Key GetKeyAndCache(string className, AndroidJavaClass @class, string keyName)
+        {
+            lock (_cachedKeysLock)
+            {
+                if (_disposed)
+                    throw new ObjectDisposedException(nameof(QuestCameraManager));
+                
+                (string, string) dictKey = (keyName, className);
+                if (_cachedKeys.TryGetValue(dictKey, out CameraMetadata.Key key))
+                    return key;
+            
+                AndroidJavaObject nativeKey = @class.GetStatic<AndroidJavaObject>(keyName)
+                                              ?? throw new KeyNotFoundException(keyName);
+                
+                return _cachedKeys[dictKey] = new CameraMetadata.Key(nativeKey);
+            }
         }
 
         private void DisposeManagedCameraInfos()

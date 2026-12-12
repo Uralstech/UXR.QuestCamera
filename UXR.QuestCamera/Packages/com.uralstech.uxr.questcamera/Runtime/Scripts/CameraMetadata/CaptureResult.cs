@@ -13,6 +13,8 @@
 // limitations under the License.
 
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityEngine;
 
 #nullable enable
@@ -21,7 +23,9 @@ namespace Uralstech.UXR.QuestCamera
     /// <summary>The subset of the results of a single image capture from the image sensor.</summary>
     public class CaptureResult : CameraMetadata
     {
-        public CaptureResult(AndroidJavaObject native) : base(native, "android.hardware.camera2.CaptureResult") { }
+        private const string ClassName = "android.hardware.camera2.CaptureResult";
+        
+        public CaptureResult(AndroidJavaObject native) : base(native, ClassName) { }
 
         /// <summary>Returns the camera ID of the camera that produced this capture result.</summary>
         public string GetCameraId()
@@ -51,6 +55,42 @@ namespace Uralstech.UXR.QuestCamera
         {
             ThrowIfDisposed();
             return Native.Call<int>("getSequenceId");
+        }
+        
+        /// <summary>
+        /// Tries to get the distance to plane of sharpest focus,
+        /// measured from frontmost surface of the lens, in units of diopters.
+        /// </summary>
+        /// <remarks>Unsupported for the Quest 3?</remarks>
+        public bool TryGetLensFocusDistance(out float focusDistance) =>
+            UseKey("LENS_FOCUS_DISTANCE", out focusDistance);
+
+        /// <summary>Tries to get the duration each pixel is exposed to light, in nanoseconds.</summary>
+        public bool TryGetSensorExposureTime(out long exposureTime) =>
+            UseKey("SENSOR_EXPOSURE_TIME", out exposureTime);
+
+        /// <summary>
+        /// Tries to get the amount of gain applied to sensor data before processing,
+        /// in ISO arithmetic units.
+        /// </summary>
+        public bool TryGetSensorSensitivity(out int sensitivity) =>
+            UseKey("SENSOR_SENSITIVITY", out sensitivity);
+
+        /// <summary>Tries to get the lens focal length, in millimeters.</summary>
+        public bool TryGetLensFocalLength(out float focalLength) =>
+            UseKey("LENS_FOCAL_LENGTH", out focalLength);
+
+        private bool UseKey<T>(string keyName, [MaybeNullWhen(false)] out T result)
+        {
+            ThrowIfDisposed();
+            if (QuestCameraManager.TryGetInstance(out QuestCameraManager? questCameraManager))
+            {
+                Key key = questCameraManager.GetKeyAndCache(ClassName, KeyProviderClass, keyName);
+                return TryGet(key, out result);
+            }
+            
+            using Key disposingKey = new(KeyProviderClass.GetStatic<AndroidJavaObject>(keyName));
+            return TryGet(disposingKey, out result);
         }
     }
 

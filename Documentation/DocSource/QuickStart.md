@@ -1,7 +1,7 @@
 # Quick Start
 
 The example code provided in this quick start guide is for educational and demonstration purposes only. It may not represent best practices for production use.
-This quick start was last updated for **UXR.QuestCamera v4.2.5**.
+This quick start was last updated for **UXR.QuestCamera v4.3.0**.
 
 ## Breaking Changes Notice
 
@@ -380,17 +380,18 @@ VulkanContinuousCaptureSession _pipeline = _device.CreateVulkanContinuousSession
 _pipeline.NativeProxy.ShouldRegisterCaptureEvents += static (request, isRepeatingRequest) => true;
 _pipeline.NativeProxy.OnCaptureCompleted += static (request, result) =>
 {
-    // if (!result.TryGet("LENS_FOCUS_DISTANCE", out float focusDistance)) // not supported on the quest 3?
-    //     Debug.Log("LENS_FOCUS_DISTANCE not available");
-    if (!result.TryGet("SENSOR_EXPOSURE_TIME", out long exposureTime))
-        Debug.Log("SENSOR_EXPOSURE_TIME not available");
-    if (!result.TryGet("SENSOR_SENSITIVITY", out int sensitivity))
-        Debug.Log("SENSOR_SENSITIVITY not available");
-    if (!result.TryGet("LENS_FOCAL_LENGTH", out float focalLength))
-        Debug.Log("LENS_FOCAL_LENGTH not available");
+    // not supported on the quest 3?
+    if (!result.TryGetLensFocusDistance(out float focusDistance))
+        Debug.Log("Focus distance not available.");
+    if (!result.TryGetSensorExposureTime(out long exposureTime))
+        Debug.Log("Exposure time not available.");
+    if (!result.TryGetSensorSensitivity(out int sensitivity))
+        Debug.Log("Sensitivity not available.");
+    if (!result.TryGetLensFocalLength(out float focalLength))
+        Debug.Log("Focal length not available.");
     
     Debug.Log($"Capture completed, frame: {result.GetFrameNumber()}, " +
-              // $"lens focus distance: {focusDistance}, " +
+              $"lens focus distance: {focusDistance}, " +
               $"sensor exposure time: {exposureTime}, " +
               $"sensor sensitivity: {sensitivity}, " +
               $"lens focal length: {focalLength}");
