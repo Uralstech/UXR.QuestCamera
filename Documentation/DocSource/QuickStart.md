@@ -1,7 +1,7 @@
 # Quick Start
 
 The example code provided in this quick start guide is for educational and demonstration purposes only. It may not represent best practices for production use.
-This quick start was last updated for **UXR.QuestCamera v4.2.1**.
+This quick start was last updated for **UXR.QuestCamera v4.2.5**.
 
 ## Breaking Changes Notice
 
@@ -15,9 +15,11 @@ For details regarding specific APIs, please check the reference manual.
 
 ### Dependencies
 
-UXR.QuestCamera uses an AAR plugin to access the Camera2 API and requires the **External Dependency Manager for Unity (EDM4U)** package
-to handle native dependencies. If you have Firebase or Google SDKs in your project, you likely have it installed. If not, you can see
-the installation steps here: <https://github.com/googlesamples/unity-jar-resolver?tab=readme-ov-file#getting-started>
+Since this package contains a native AAR plugin, it depends on *either* [Unity's External Dependency Manager (EDM)](https://docs.unity3d.com/Packages/com.unity.external-dependency-manager@2.2/manual/get-started-with-edm.html)
+or Google's now-archived [External Dependency Manager for Unity (EDM4U)](https://github.com/googlesamples/unity-jar-resolver).
+You may already have one of them installed if you use Google or Firebase SDKs in your Unity project. If not, please
+check their respective pages on how to install them. It's recommended to use Unity's EDM as it is actively maintained
+and is based on EDM4U anyways.
 
 ### Unity Version Compatibility
 
@@ -50,7 +52,10 @@ if (!Permission.HasUserAuthorizedPermission(QuestCameraManager.HeadsetCameraPerm
 
 ### Gradle Template Setup
 
-Since this package aims to use the latest stable version of Camera2 and core KTX, your app's launcher must be compiled against API level 37 or higher:
+> [!NOTE] 
+> If you're on Unity 6.7+, you can set the "Compile API Level" setting in Player Settings -> Other Settings -> Identification to Android 17 or higher and skip this step.
+
+Since this package aims to use the latest stable version of Camera2 and core KTX, your app must be compiled against API level 37 or higher:
 
 - Under Player -> Publishing Settings, check "Custom Main Gradle Template" and "Custom Launcher Gradle Template" if they are unchecked.
 - Open the `launcherTemplate.gradle` file created in Assets -> Plugins -> Android, and change this line:
@@ -239,7 +244,7 @@ public async Task TakePicture()
 
 Note that an awaiter of `TakePicture` also has to wait for the camera device and pipeline to close.
 
-### Vulkan-specific Capture Sessions (Experimental)
+### Vulkan-specific Capture Sessions
 
 If your app uses the Vulkan Graphics API and Linear color space, and targets API Level 33 (Android 13) or higher, you can use
 `VulkanContinuousCaptureSession` and `VulkanOnDemandCaptureSession`, in the `Uralstech.UXR.QuestCamera.Vulkan` namespace,
@@ -360,6 +365,37 @@ _pipeline.NativeProxy.OnCaptureSequenceAborted += static (sequenceId) => Debug.L
 
 You can obtain the sequence ID of a capture request by listening to [`session.OnSessionRequestSetWithId`](~/api/Uralstech.UXR.QuestCamera.CaptureSessionBase-1.ProxyBase.yml#Uralstech_UXR_QuestCamera_CaptureSessionBase_1_ProxyBase_OnRequestSetWithId) for repeating requests and GLES sessions
 and [`OnDemandCaptureSession.RequestCapture(CaptureTemplate)`](~/api/Uralstech.UXR.QuestCamera.OnDemandCaptureSession.yml#Uralstech_UXR_QuestCamera_OnDemandCaptureSession_RequestCapture_Uralstech_UXR_QuestCamera_CaptureTemplate_)'s `RequestStatus.SequenceId` for on-demand requests.
+
+### Example: Get Dynamic Capture Metadata
+
+This sample shows how you can get the dynamic capture metadata that was added in Meta's Unity SDK v209:
+
+```csharp
+CameraDevice _device = ...
+
+// This example uses Vulkan sessions, but this will work with any session type.
+VulkanContinuousCaptureSession _pipeline = _device.CreateVulkanContinuousSession(res, streamUseCase: StreamUseCase.Preview);
+
+// Enable capture events as this is a relatively expensive operation
+_pipeline.NativeProxy.ShouldRegisterCaptureEvents += static (request, isRepeatingRequest) => true;
+_pipeline.NativeProxy.OnCaptureCompleted += static (request, result) =>
+{
+    // if (!result.TryGet("LENS_FOCUS_DISTANCE", out float focusDistance)) // not supported on the quest 3?
+    //     Debug.Log("LENS_FOCUS_DISTANCE not available");
+    if (!result.TryGet("SENSOR_EXPOSURE_TIME", out long exposureTime))
+        Debug.Log("SENSOR_EXPOSURE_TIME not available");
+    if (!result.TryGet("SENSOR_SENSITIVITY", out int sensitivity))
+        Debug.Log("SENSOR_SENSITIVITY not available");
+    if (!result.TryGet("LENS_FOCAL_LENGTH", out float focalLength))
+        Debug.Log("LENS_FOCAL_LENGTH not available");
+    
+    Debug.Log($"Capture completed, frame: {result.GetFrameNumber()}, " +
+              // $"lens focus distance: {focusDistance}, " +
+              $"sensor exposure time: {exposureTime}, " +
+              $"sensor sensitivity: {sensitivity}, " +
+              $"lens focal length: {focalLength}");
+};
+```
 
 ## Example Script
 
